@@ -542,15 +542,6 @@ Languages = ["english", "spanish", "portuguese", "french", "german", "italian", 
 Language_stopwords = {language: set(stopwords.words(language)) for language in Languages}
 Any_word = r"[^\W\d_]+"  # words in any alphabet (with é, ñ, ç, ...)
 
-# Alphabets that are not Latin, so these songs are not in any of the languages above
-Scripts = {
-    "Korean": r"[가-힯]",
-    "Japanese / Chinese": r"[぀-ヿ一-鿿]",
-    "Cyrillic": r"[Ѐ-ӿ]",
-    "Arabic": r"[؀-ۿ]",
-}
-
-
 def detect_language(lyrics):
     """Language whose stopwords are the biggest share of the different words of the lyric.
     Each word counts only once, otherwise a repeated sound like "come, come, come" (Italian) would decide the language of an English song."""
@@ -564,28 +555,14 @@ def detect_language(lyrics):
     return best, shares[best]
 
 
-def non_latin_alphabet(lyrics, min_letters=20):
-    """Non-Latin alphabet used in the lyric (if it has at least min_letters letters of it)
-    and the share of the letters written in it."""
-    n_letters = max(len(re.findall(r"[^\W\d_]", lyrics)), 1)
-    counts = {script: len(re.findall(pattern, lyrics)) for script, pattern in Scripts.items()}
-    script = max(counts, key=counts.get)
-    if counts[script] < min_letters:
-        return "Latin", 0
-    return script, counts[script] / n_letters
-
-
 def detect_languages(df, dataset):
-    """One row per song with the detected language, its stopword share and the non-Latin alphabet."""
+    """One row per song with the detected language and its stopword share."""
     languages = df["lyrics"].apply(detect_language).tolist()
-    scripts = df["lyrics"].apply(non_latin_alphabet).tolist()
     return pd.DataFrame({
         "raw_lyrics": df["lyrics"].str[:60].values,
         "dataset": dataset,
         "detected_language": [language for language, share in languages],
         "stopword_share": [round(share, 2) for language, share in languages],
-        "script": [script for script, share in scripts],
-        "non_latin_share": [round(share, 2) for script, share in scripts],
     }, index=df["id"].values)
 
 
@@ -593,26 +570,6 @@ def language_counts(train_languages, test_languages):
     """Number of songs per detected language, in train and in test."""
     both = pd.concat([train_languages, test_languages])
     return pd.crosstab(both["detected_language"], both["dataset"]).sort_values("train", ascending=False)
-
-
-def plot_non_latin(languages):
-    """How much of each song with a non-Latin alphabet is really written in that alphabet."""
-    non_latin = languages[languages["script"] != "Latin"]
-    fig, axes = plt.subplots(1, 2, figsize=(13, 4.5))
-
-    counts = non_latin["script"].value_counts()
-    bars = axes[0].bar(counts.index, counts.values, color=MainColor)
-    axes[0].bar_label(bars)
-    axes[0].set_ylabel("Songs")
-    axes[0].set_title("Songs with a non-Latin alphabet")
-
-    axes[1].hist(non_latin["non_latin_share"] * 100, bins=20, range=(0, 100), color=SecondColor)
-    axes[1].axvline(50, color="gray", linestyle="--")
-    axes[1].set_xlabel("% of the letters in the non-Latin alphabet")
-    axes[1].set_ylabel("Songs")
-    axes[1].set_title("How much of the song is in that alphabet")
-    plt.tight_layout()
-    plt.show()
 
 
 # Cyrillic letter "е" (U+0435) looks exactly like the Latin "e", but for Python it is another letter
