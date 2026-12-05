@@ -2,11 +2,13 @@
 The notebook only calls these functions, so it stays short and readable.
 """
 import re
+from collections import Counter, defaultdict
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
-from sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer, ENGLISH_STOP_WORDS
+import networkx as nx
+from sklearn.feature_extraction.text import TfidfVectorizer, ENGLISH_STOP_WORDS
 from sklearn.metrics.pairwise import cosine_similarity
 from wordcloud import WordCloud
 
@@ -86,6 +88,8 @@ def plot_genre_distribution(df):
     plt.show()
 
     print(f"Imbalance ratio (largest / smallest class): {counts.max() / counts.min():.1f}x")
+    # Like in class TM08: the accuracy of a model that always predicts the biggest class
+    print(f"Always-{counts.idxmax()} accuracy: {counts.max() / counts.sum():.3f}")
 
 
 # 5.2 Train vs test
@@ -93,20 +97,25 @@ def plot_genre_distribution(df):
 def plot_train_vs_test(train, test):
     fig, axes = plt.subplots(1, 2, figsize=(12, 4))
 
+    # Histograms like in class TM08. stat="density" so train and test can be compared
+    # even though train is 4x bigger; element="step" draws only the outline, so both are visible
+
     # Lyric length (log scale because of the very long texts)
-    sns.kdeplot(train["word_count"], ax=axes[0], log_scale=True, color=MainColor, label="train")
-    sns.kdeplot(test["word_count"], ax=axes[0], log_scale=True, color=SecondColor, ls="--", label="test")
-    axes[0].set_xlabel("Words per lyric (log scale)")
-    axes[0].set_title("Lyric length")
+    sns.histplot(train["word_count"], ax=axes[0], bins=40, log_scale=True, stat="density",
+                 element="step", fill=False, color=MainColor, label="train")
+    sns.histplot(test["word_count"], ax=axes[0], bins=40, log_scale=True, stat="density",
+                 element="step", fill=False, color=SecondColor, label="test")
+    axes[0].set(title="Lyric length", xlabel="Words per lyric (log scale)", ylabel="Density")
     axes[0].legend()
 
     # Release year (only 1950-2024 so the plot is readable)
     train_years = train.loc[train["year"].between(1950, 2024), "year"]
     test_years = test.loc[test["year"].between(1950, 2024), "year"]
-    sns.kdeplot(train_years, ax=axes[1], bw_adjust=0.5, color=MainColor, label="train")
-    sns.kdeplot(test_years, ax=axes[1], bw_adjust=0.5, color=SecondColor, ls="--", label="test")
-    axes[1].set_xlabel("Release year (1950-2024)")
-    axes[1].set_title("Release year")
+    sns.histplot(train_years, ax=axes[1], binwidth=1, stat="density",
+                 element="step", fill=False, color=MainColor, label="train")
+    sns.histplot(test_years, ax=axes[1], binwidth=1, stat="density",
+                 element="step", fill=False, color=SecondColor, label="test")
+    axes[1].set(title="Release year", xlabel="Release year (1950-2024)", ylabel="Density")
     axes[1].legend()
 
     fig.suptitle("Train vs test: do both sets come from the same distribution?", fontweight="bold")
@@ -146,8 +155,8 @@ def plot_release_year(df):
     axes[0].set_title("Songs per year (1960-2024), 2015 in orange")
 
     # Year by genre
-    sns.boxplot(data=df[df["year"] >= 1950], x="year", y="tag",
-                order=Genre_Order, palette=Genre_Palete, fliersize=1, ax=axes[1])
+    sns.boxplot(data=df[df["year"] >= 1950], x="year", y="tag", hue="tag", legend=False,
+                order=Genre_Order, palette=Genre_Colors, fliersize=1, ax=axes[1])
     axes[1].set_xlabel("Release year (>= 1950)")
     axes[1].set_ylabel("")
     axes[1].set_title("Release year by genre")
@@ -192,15 +201,11 @@ def plot_genres_over_time(df):
 
 # 5.5 / 5.6 / 5.7 Boxplots by genre (views, length, lexical richness)
 
-def plot_by_genre(df, column, ylabel, title, log_scale=False, kind="box"):
-    """Box (or violin) plot of one numeric column for each genre."""
+def plot_by_genre(df, column, ylabel, title, log_scale=False):
+    """Boxplot of one numeric column for each genre."""
     fig, ax = plt.subplots(figsize=(9, 4.5))
-    if kind == "violin":
-        sns.violinplot(data=df, x="tag", y=column, order=Genre_Order, palette=Genre_Palete,
-                       cut=0, inner="quartile", ax=ax)
-    else:
-        sns.boxplot(data=df, x="tag", y=column, order=Genre_Order, palette=Genre_Palete,
-                    fliersize=1, ax=ax)
+    sns.boxplot(data=df, x="tag", y=column, hue="tag", legend=False, order=Genre_Order, palette=Genre_Colors,
+                fliersize=1, ax=ax)
     if log_scale:
         ax.set_yscale("log")
     ax.set_xlabel("")
@@ -213,6 +218,14 @@ def plot_by_genre(df, column, ylabel, title, log_scale=False, kind="box"):
 def median_by_genre(df, column):
     """Median of a column for each genre, as a one-row table."""
     return df.groupby("tag")[column].median().reindex(Genre_Order).to_frame(f"median {column}").T
+
+
+def show_longest_lyrics(df, genre, n=15):
+    """The n longest lyrics of one genre (to see what the very long texts are)."""
+    genre_df = df[df["tag"] == genre]
+    return genre_df[["title", "artist", "views", "word_count"]].sort_values(
+        "word_count", ascending=False
+    ).head(n)
 
 
 def add_lexical_richness(df):
@@ -233,7 +246,7 @@ def lexical_richness_table(df):
     return table.reindex(Genre_Order).round(3).T
 
 
-# 5.8 Section markers
+# 5.8 Section markers []
 
 def plot_section_markers(df):
     has_section = df["lyrics"].str.contains(Section, case=False, regex=True)
@@ -262,94 +275,114 @@ def english_stopword_share(text):
     return np.mean([w in ENGLISH_STOP_WORDS for w in words])
 
 
-def data_quality_issues(df, test):
+def data_quality_issues(df):
+    """Number of rows with each problem, grouped in three types of problem."""
     tags_per_lyric = df.groupby("lyrics")["tag"].transform("nunique")
     english_share = df["lyrics"].fillna("").apply(english_stopword_share)
     translation_accounts = r"^Genius .*(?:Transl|Tradu|Romaniz|Übersetz)"
+    placeholder = "Tell us that you would like to have the lyrics"
 
-    issues = {
-        "Duplicate lyrics (extra copies)": df["lyrics"].duplicated().sum(),
-        "Rows in same-lyrics groups with conflicting tags": (tags_per_lyric > 1).sum(),
-        "Placeholder text (\"Tell us that you would like...\")":
-            df["lyrics"].str.contains("Tell us that you would like to have the lyrics", regex=False).sum(),
-        "Lyrics containing URLs": df["lyrics"].str.contains(URL, regex=True).sum(),
-        "Genius translation accounts": df["artist"].str.contains(translation_accounts, regex=True).sum(),
-        "Likely non-English (< 10% English stopwords)": (english_share < 0.10).sum(),
-        "Very short lyrics (< 18 words)": (df["word_count"] < 18).sum(),
-        "Missing title": df["title"].isna().sum(),
-        "Train lyrics also present in test": df["lyrics"].isin(test["lyrics"]).sum(),
-    }
-    return pd.Series(issues).sort_values()
+    issues = [
+        ("Integrity", "Duplicate lyrics (extra copies)", df["lyrics"].duplicated().sum()),
+        ("Integrity", "Rows in same-lyrics groups with conflicting tags", (tags_per_lyric > 1).sum()),
+        ("Integrity", "Very short lyrics (< 18 words)", (df["word_count"] < 18).sum()),
+        ("Integrity", "Missing title", df["title"].isna().sum()),
+        ("Extra content", "Placeholder text (\"Tell us that you would like...\")",
+            df["lyrics"].str.contains(placeholder, regex=False).sum()),
+        ("Extra content", "Lyrics containing URLs", df["lyrics"].str.contains(URL, regex=True).sum()),
+        ("Language", "Genius translation accounts", df["artist"].str.contains(translation_accounts, regex=True).sum()),
+        ("Language", "Likely non-English (< 10% English stopwords)", (english_share < 0.10).sum()),
+    ]
+    return pd.DataFrame(issues, columns=["type", "issue", "rows"])
+
+
+Issue_Colors = {"Integrity": MainColor, "Extra content": SecondColor, "Language": "#1baf7a"}
 
 
 def plot_data_quality(issues, n_rows):
-    fig, ax = plt.subplots(figsize=(9, 5))
-    bars = ax.barh(issues.index, issues.values, color=MainColor)
-    ax.bar_label(bars, labels=[f"{v:,} ({v / n_rows * 100:.2f}%)" for v in issues.values], padding=3)
-    ax.set_xlim(0, issues.max() * 1.3)
+    fig, ax = plt.subplots(figsize=(10, 5))
+    colors = [Issue_Colors[t] for t in issues["type"]]
+    bars = ax.barh(issues["issue"], issues["rows"], color=colors)
+    ax.bar_label(bars, labels=[f"{v:,} ({v / n_rows * 100:.2f}%)" for v in issues["rows"]], padding=3)
+    ax.invert_yaxis()  # first issue on top
+    ax.set_xlim(0, issues["rows"].max() * 1.3)
+
+    # One legend entry per type of problem
+    handles = [plt.Rectangle((0, 0), 1, 1, color=color) for color in Issue_Colors.values()]
+    ax.legend(handles, Issue_Colors.keys(), loc="upper right")
+
     ax.set_xlabel("Rows affected in train")
     ax.set_title(f"Data-quality issues in train (n = {n_rows:,})")
     plt.tight_layout()
     plt.show()
 
 
+def minor_checks(df):
+    """Other checks we did. They affect (almost) no rows, so they are not in the plot."""
+    lyrics = df["lyrics"].fillna("")
+    letters = lyrics.str.count(r"[A-Za-z]")
+    characters = lyrics.str.count(r"\S")  # every character that is not a space
+
+    checks = {
+        "Missing lyrics": df["lyrics"].isna().sum(),
+        "Empty lyrics": (lyrics.str.strip() == "").sum(),
+        "HTML tags": lyrics.str.contains(r"<[a-zA-Z/][^>]*>", regex=True).sum(),
+        "Emojis and symbols": lyrics.str.contains("[\U0001F300-\U0001FAFF\u2600-\u27BF]", regex=True).sum(),
+        "Mostly symbols or numbers (< 50% letters)": (letters / characters.clip(lower=1) < 0.5).sum(),
+    }
+    return pd.Series(checks).to_frame("rows")
+
+
+
+# 5.10 / 5.11 TF-IDF of the lyrics (used for the distinctive words and the similarity)
+
+def tfidf_per_song(df):
+    """TF-IDF matrix of the raw lyrics, one row per song (like in the classes).
+    min_df=20: only words that appear in at least 20 songs."""
+    vectorizer = TfidfVectorizer(stop_words=EDA_stopwords, min_df=20, token_pattern=Word)
+    X = vectorizer.fit_transform(df["lyrics"].fillna(""))
+    return X, vectorizer.get_feature_names_out()
+
+
+def mean_tfidf(X, rows):
+    """Average TF-IDF vector of the selected songs."""
+    return np.asarray(X[rows].mean(axis=0)).ravel()
+
+
+def distinctive_scores(X, words, df, genre):
+    """Mean TF-IDF of the genre minus mean TF-IDF of all the other genres.
+    A high score means the word is much more important in this genre than in the rest."""
+    in_genre = (df["tag"] == genre).values
+    return pd.Series(mean_tfidf(X, in_genre) - mean_tfidf(X, ~in_genre), index=words)
+
+
 # 5.10 Most distinctive words per genre
 
-def song_counts_per_genre(df, min_df=20):
-    """For each genre and word: in how many songs of that genre the word appears.
-    binary=True so one very long, repetitive text cannot dominate a small genre."""
-    vectorizer = CountVectorizer(stop_words=EDA_stopwords, binary=True, min_df=min_df,
-                                 token_pattern=Word)
-    X = vectorizer.fit_transform(df["lyrics"].fillna(""))
-    words = vectorizer.get_feature_names_out()
-
-    counts = {}
-    for g in Genre_Order:
-        rows = (df["tag"] == g).values
-        counts[g] = np.asarray(X[rows].sum(axis=0)).ravel()
-    return pd.DataFrame(counts, index=words)
-
-
-def log_odds_z(counts, genre):
-    """Weighted log-odds ratio with an informative Dirichlet prior (Monroe et al., 2008).
-    Compares one genre against all the others; a high z-score means the word is much
-    more common in that genre. The prior stops very rare words from getting huge scores."""
-    y_genre = counts[genre]
-    y_rest = counts.drop(columns=genre).sum(axis=1)
-    prior = counts.sum(axis=1) + 1
-    a0 = prior.sum()
-
-    log_odds_genre = np.log((y_genre + prior) / (y_genre.sum() + a0 - y_genre - prior))
-    log_odds_rest = np.log((y_rest + prior) / (y_rest.sum() + a0 - y_rest - prior))
-    variance = 1 / (y_genre + prior) + 1 / (y_rest + prior)
-    return (log_odds_genre - log_odds_rest) / np.sqrt(variance)
-
-
-def plot_distinctive_wordclouds(counts, max_words=60):
-    """One word cloud per genre (like in class TM09). The size of each word is its log-odds
-    z-score, so the big words are the most typical of the genre, not just the most frequent."""
+def plot_distinctive_wordclouds(X, words, df, max_words=60):
+    """One word cloud per genre (like in class TM09). The size of each word is its
+    distinctive score, so the big words are the most typical of the genre."""
     fig, axes = plt.subplots(2, 3, figsize=(15, 9))
     for genre, ax in zip(Genre_Order, axes.flat):
-        z = log_odds_z(counts, genre)
-        frequencies = z[z > 0].to_dict()  # only the words that are more common in this genre
+        scores = distinctive_scores(X, words, df, genre)
+        frequencies = scores[scores > 0].to_dict()  # only the words more important in this genre
         wc = WordCloud(background_color="white", max_words=max_words, width=500, height=400,
                        random_state=Seed, color_func=lambda *args, **kwargs: Genre_Colors[genre])
         ax.imshow(wc.generate_from_frequencies(frequencies), interpolation="bilinear")
         ax.set_title(genre)
         ax.axis("off")
-    fig.suptitle("Most distinctive words per genre (word size = log-odds z-score)",
+    fig.suptitle("Most distinctive words per genre (word size = TF-IDF of the genre minus the others)",
                  fontsize=14, fontweight="bold")
     plt.tight_layout()
     plt.show()
 
 
-def plot_distinctive_words(counts, top_n=15):
+def plot_distinctive_words(X, words, df, top_n=15):
     fig, axes = plt.subplots(2, 3, figsize=(15, 9))
     for genre, ax in zip(Genre_Order, axes.flat):
-        top_words = log_odds_z(counts, genre).sort_values().tail(top_n)
+        top_words = distinctive_scores(X, words, df, genre).sort_values().tail(top_n)
         ax.barh(top_words.index, top_words.values, color=Genre_Colors[genre])
         ax.set_title(genre)
-        ax.set_xlabel("log-odds z-score")
+        ax.set_xlabel("mean TF-IDF (genre - others)")
     fig.suptitle("Most distinctive words per genre (raw lyrics, stopwords removed)",
                  fontsize=14, fontweight="bold")
     plt.tight_layout()
@@ -358,13 +391,9 @@ def plot_distinctive_words(counts, top_n=15):
 
 # 5.11 Vocabulary similarity between genres
 
-def plot_genre_similarity(df):
-    vectorizer = TfidfVectorizer(stop_words=EDA_stopwords, min_df=20, max_features=50_000,
-                                 sublinear_tf=True, token_pattern=Word)
-    X = vectorizer.fit_transform(df["lyrics"].fillna(""))
-
-    # Average TF-IDF vector of each genre, then cosine similarity between them
-    mean_vectors = [np.asarray(X[(df["tag"] == g).values].mean(axis=0)).ravel() for g in Genre_Order]
+def plot_genre_similarity(X, df):
+    # Average TF-IDF vector of each genre, then cosine similarity between them (like in class TM11)
+    mean_vectors = [mean_tfidf(X, (df["tag"] == g).values) for g in Genre_Order]
     sim = pd.DataFrame(cosine_similarity(mean_vectors), index=Genre_Order, columns=Genre_Order)
 
     fig, ax = plt.subplots(figsize=(7, 6))
@@ -400,3 +429,104 @@ def plot_split_artists(df, min_songs=15, n_artists=12):
     ax.legend(ncol=6, loc="upper center", bbox_to_anchor=(0.5, -0.12))
     plt.tight_layout()
     plt.show()
+
+
+# 5.13 Co-occurrence of the distinctive words (like in class TM04)
+
+# Only for this plot we also remove interjections, section markers and pieces of contractions
+# written with ’ (I’ve -> ve). Pairs like "oh - oh" or "pre - chorus" say nothing about the themes.
+Interjections = ["oh", "ooh", "yeah", "la", "na", "da", "uh", "ah", "hey", "whoa", "woah",
+                 "yo", "ha", "mmm", "doo", "huh", "ay", "ayy", "eh"]
+Markers = ["verse", "chorus", "hook", "intro", "outro", "bridge", "pre", "refrain", "interlude"]
+Contraction_pieces = ["ve", "ll", "re"]
+Cooc_stopwords = set(EDA_stopwords) | set(Interjections) | set(Markers) | set(Contraction_pieces)
+
+
+def lyrics_to_lines(lyrics):
+    """Splits the lyrics into lines (lyrics have no full stops, so a line is the 'sentence'
+    of a song) and keeps only the words that are not stopwords. Returns one list of words per line."""
+    lines = []
+    for lyric in lyrics:
+        for line in lyric.lower().split("\n"):
+            words = [w for w in re.findall(Word, line) if w not in Cooc_stopwords]
+            if len(words) >= 2:  # a line with one word has no pairs
+                lines.append(words)
+    return lines
+
+
+def cooccurrence_matrix_window(lines, words, window_size=2):
+    """Same idea as cooccurrence_matrix_window_generator from class TM04, but only for the
+    given words (the matrix of the whole vocabulary would not fit in memory)."""
+    co_occurrences = defaultdict(Counter)
+
+    for line in lines:
+        for i, word in enumerate(line):
+            if word not in words:
+                continue
+            for j in range(max(0, i - window_size), min(len(line), i + window_size + 1)):
+                if i != j and line[j] in words:
+                    co_occurrences[word][line[j]] += 1
+
+    co_matrix = pd.DataFrame(0, index=words, columns=words)
+    for word1 in words:
+        for word2 in words:
+            if word1 != word2:
+                co_matrix.loc[word1, word2] = co_occurrences[word1][word2]
+    return co_matrix
+
+
+def cooccurrence_network_generator(co_matrix, ax, color):
+    """Draws a co-occurrence matrix as a weighted network (cooccurrence_network_generator from class TM04)."""
+    graph = nx.Graph()
+
+    # Add nodes for words and set their sizes based on frequency
+    for word in co_matrix.columns:
+        graph.add_node(word, size=co_matrix[word].sum())
+
+    # Add weighted edges to the graph based on co-occurrence frequency
+    for word1 in co_matrix.columns:
+        for word2 in co_matrix.columns:
+            if word1 != word2:
+                graph.add_edge(word1, word2, weight=co_matrix.loc[word1, word2])
+
+    # Generate positions for the nodes
+    pos = nx.spring_layout(graph, k=0.5, seed=Seed)
+
+    # Edge widths and node sizes. In class they were 0.1 * weight and 2 * size, but the counts
+    # are very different between genres, so we divide by the biggest value of each genre
+    max_weight = co_matrix.values.max()
+    edge_weights = [6 * graph[u][v]["weight"] / max_weight for u, v in graph.edges()]
+    max_size = co_matrix.sum().max()
+    node_sizes = [1500 * data["size"] / max_size for _, data in graph.nodes(data=True)]
+
+    # Create the network graph
+    nx.draw_networkx_nodes(graph, pos, node_color=color, node_size=node_sizes, ax=ax)
+    nx.draw_networkx_edges(graph, pos, edge_color="gray", width=edge_weights, ax=ax)
+    nx.draw_networkx_labels(graph, pos, font_size=11, font_weight="bold", ax=ax)
+
+
+def plot_cooccurrence_networks(X, words, df, n_words=20):
+    """One network per genre. Nodes = the n_words most distinctive words of the genre (section 5.10)."""
+    co_matrices = {}
+    fig, axes = plt.subplots(2, 3, figsize=(18, 12))
+
+    for genre, ax in zip(Genre_Order, axes.flat):
+        scores = distinctive_scores(X, words, df, genre)
+        scores = scores[~scores.index.isin(Cooc_stopwords)]
+        top_words = scores.sort_values().tail(n_words).index.tolist()
+
+        lines = lyrics_to_lines(df.loc[df["tag"] == genre, "lyrics"].fillna(""))
+        co_matrices[genre] = cooccurrence_matrix_window(lines, top_words)
+
+        cooccurrence_network_generator(co_matrices[genre], ax, Genre_Colors[genre])
+        ax.set_title(genre)
+        ax.axis("off")
+
+    fig.suptitle("Co-occurrence of the 20 most distinctive words per genre (window of 2 words)",
+                 fontsize=14, fontweight="bold")
+    plt.tight_layout()
+    plt.show()
+
+    return co_matrices
+
+    
