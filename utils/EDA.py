@@ -11,6 +11,7 @@ import networkx as nx
 from sklearn.feature_extraction.text import TfidfVectorizer, ENGLISH_STOP_WORDS
 from sklearn.metrics.pairwise import cosine_similarity
 from wordcloud import WordCloud
+from nltk.corpus import stopwords
 
 
 # Settings used in every plot
@@ -291,7 +292,7 @@ def data_quality_issues(df):
             df["lyrics"].str.contains(placeholder, regex=False).sum()),
         ("Extra content", "Lyrics containing URLs", df["lyrics"].str.contains(URL, regex=True).sum()),
         ("Language", "Genius translation accounts", df["artist"].str.contains(translation_accounts, regex=True).sum()),
-        ("Language", "Likely non-English (< 10% English stopwords)", (english_share < 0.10).sum()),
+        ("Language", "Few English stopwords (< 10%, see 5.14)", (english_share < 0.10).sum()),
     ]
     return pd.DataFrame(issues, columns=["type", "issue", "rows"])
 
@@ -530,3 +531,99 @@ def plot_cooccurrence_networks(X, words, df, n_words=20):
     return co_matrices
 
     
+
+# 5.14 Language of the lyrics
+
+# NLTK has stopword lists for many languages (in class we used the English one). A text is
+# written in the language whose stopwords cover the most of its words.
+Languages = ["english", "spanish", "portuguese", "french", "german", "italian", "dutch",
+             "swedish", "danish", "norwegian", "finnish", "romanian", "hungarian", "turkish",
+             "indonesian"]
+Language_stopwords = {language: set(stopwords.words(language)) for language in Languages}
+Any_word = r"[^\W\d_]+"  # words in any alphabet (with é, ñ, ç, ...)
+
+# Alphabets that are not Latin, so these songs are not in any of the languages above
+Scripts = {
+    "Korean": r"[가-힯]",
+    "Japanese / Chinese": r"[぀-ヿ一-鿿]",
+    "Cyrillic": r"[Ѐ-ӿ]",
+    "Arabic": r"[؀-ۿ]",
+}
+
+
+def detect_language(lyrics):
+    """Language whose stopwords are the biggest share of the different words of the lyric.
+    Each word counts only once, otherwise a repeated sound like "come, come, come" (Italian) would decide the language of an English song."""
+    words = set(re.findall(Any_word, lyrics.lower()))
+    if len(words) == 0:
+        return "unknown", 0
+    shares = {}
+    for language, language_words in Language_stopwords.items():
+        shares[language] = len(words & language_words) / len(words)
+    best = max(shares, key=shares.get)  # in a tie English wins, because it is the first
+    return best, shares[best]
+
+
+def non_latin_alphabet(lyrics, min_letters=20):
+    """Non-Latin alphabet used in the lyric (if it has at least min_letters letters of it)
+    and the share of the letters written in it."""
+    n_letters = max(len(re.findall(r"[^\W\d_]", lyrics)), 1)
+    counts = {script: len(re.findall(pattern, lyrics)) for script, pattern in Scripts.items()}
+    script = max(counts, key=counts.get)
+    if counts[script] < min_letters:
+        return "Latin", 0
+    return script, counts[script] / n_letters
+
+
+def detect_languages(df, dataset):
+    """One row per song with the detected language, its stopword share and the non-Latin alphabet."""
+    languages = df["lyrics"].apply(detect_language).tolist()
+    scripts = df["lyrics"].apply(non_latin_alphabet).tolist()
+    return pd.DataFrame({
+        "raw_lyrics": df["lyrics"].str[:60].values,
+        "dataset": dataset,
+        "detected_language": [language for language, share in languages],
+        "stopword_share": [round(share, 2) for language, share in languages],
+        "script": [script for script, share in scripts],
+        "non_latin_share": [round(share, 2) for script, share in scripts],
+    }, index=df["id"].values)
+
+
+def language_counts(train_languages, test_languages):
+    """Number of songs per detected language, in train and in test."""
+    both = pd.concat([train_languages, test_languages])
+    return pd.crosstab(both["detected_language"], both["dataset"]).sort_values("train", ascending=False)
+
+
+def plot_non_latin(languages):
+    """How much of each song with a non-Latin alphabet is really written in that alphabet."""
+    non_latin = languages[languages["script"] != "Latin"]
+    fig, axes = plt.subplots(1, 2, figsize=(13, 4.5))
+
+    counts = non_latin["script"].value_counts()
+    bars = axes[0].bar(counts.index, counts.values, color=MainColor)
+    axes[0].bar_label(bars)
+    axes[0].set_ylabel("Songs")
+    axes[0].set_title("Songs with a non-Latin alphabet")
+
+    axes[1].hist(non_latin["non_latin_share"] * 100, bins=20, range=(0, 100), color=SecondColor)
+    axes[1].axvline(50, color="gray", linestyle="--")
+    axes[1].set_xlabel("% of the letters in the non-Latin alphabet")
+    axes[1].set_ylabel("Songs")
+    axes[1].set_title("How much of the song is in that alphabet")
+    plt.tight_layout()
+    plt.show()
+
+
+# Cyrillic letter "е" (U+0435) looks exactly like the Latin "e", but for Python it is another letter
+Cyrillic_e = "е"
+
+
+def cyrillic_e_check(df, name):
+    """Songs with a Cyrillic "е" inside Latin words (thе, mе), and the words where it appears."""
+    mixed = df["lyrics"].str.contains(f"[a-zA-Z]{Cyrillic_e}|{Cyrillic_e}[a-zA-Z]", regex=True)
+    examples = Counter(re.findall(rf"[a-zA-Z]*{Cyrillic_e}[a-zA-Z]*", " ".join(df.loc[mixed, "lyrics"])))
+    print(f"{name}: {mixed.sum():,} songs ({mixed.mean() * 100:.1f}%) have a Cyrillic \"е\" inside Latin words, "
+          f"median {df.loc[mixed, 'lyrics'].str.count(Cyrillic_e).median():.0f} per song, "
+          f"median year {df.loc[mixed, 'year'].median():.0f}")
+    print("   most common words with it:", [word for word, n in examples.most_common(10)])
