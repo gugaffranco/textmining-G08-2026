@@ -1,0 +1,10 @@
+# Install with: pip install -r requirements.txt
+# NLTK also needs data: run nltk.download("stopwords") and nltk.download("punkt_tab") once.
+pandas
+numpy
+scikit-learn
+matplotlib
+seaborn
+networkx
+nltk
+wordcloud
