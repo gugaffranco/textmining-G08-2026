@@ -1,5 +1,5 @@
 # Install with: pip install -r requirements.txt
-# NLTK also needs data: run nltk.download("stopwords") and nltk.download("punkt_tab") once.
+# NLTK also needs data: run nltk.download(["stopwords", "punkt_tab", "wordnet", "vader_lexicon"]) once.
 pandas
 numpy
 scikit-learn
@@ -7,4 +7,5 @@ matplotlib
 seaborn
 networkx
 nltk
+textblob
 wordcloud
