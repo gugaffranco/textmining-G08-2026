@@ -11,7 +11,6 @@ import unicodedata
 
 import numpy as np
 import pandas as pd
-from sklearn.feature_extraction.text import TfidfVectorizer, CountVectorizer
 
 
 # Text cleaning (shared by genre and sentiment)
@@ -132,30 +131,31 @@ def drop_bad_rows(df, clean_col="lyrics_clean"):
     return df, pd.Series(report, name="rows")
 
 
-# Genre branch: text representation
+# Genre branch: lemmatization (same as lemmatize_all in TM02)
 
-def make_vectorizer(kind="tfidf", ngram_range=(1, 1), stop_words=None, min_df=2):
-    """BoW or TF-IDF. Lower case is done here, so lyrics_clean keeps its capitals for VADER.
-    The token pattern keeps don't, ain't and y'all as one word.
-    Fit it inside a Pipeline, so each CV fold learns its own vocabulary."""
-    params = dict(lowercase=True, token_pattern=r"(?u)\b\w+(?:'\w+)*\b",
-                  ngram_range=ngram_range, stop_words=stop_words, min_df=min_df)
-    if kind == "bow":
-        return CountVectorizer(**params)
-    return TfidfVectorizer(sublinear_tf=True, **params)
+import nltk
+from nltk.stem import WordNetLemmatizer
+from nltk.tokenize import word_tokenize
+
+nltk.download(["wordnet", "omw-1.4", "punkt_tab"], quiet=True)
+wordnet_lem = WordNetLemmatizer()
+
+
+def lemmatize_all(token):
+    """As in TM02: lemmatize the token as a noun, verb, adjective and adverb, one after the other."""
+    arg_list = ["n", "v", "a", "r", "s"]
+    for arg_1 in arg_list:
+        token = wordnet_lem.lemmatize(token, arg_1)
+    return token
 
 
 def lemmatize_text(text):
-    """Only for the lemmatization ablation. WordNet lemmatizer, as in the classes."""
-    from nltk.stem import WordNetLemmatizer
-    from nltk.tokenize import word_tokenize
-    lemmatizer = WordNetLemmatizer()
-    return " ".join(lemmatizer.lemmatize(word) for word in word_tokenize(text.lower()))
+    """Only for the lemmatization test: word_tokenize, lower case and lemmatize_all, as in TM02."""
+    return " ".join(lemmatize_all(item.lower()) for item in word_tokenize(text))
 
 
 # Sentiment branch (same functions as in TM07, the lyric line plays the role of the sentence)
 
-import nltk
 from nltk.sentiment.vader import SentimentIntensityAnalyzer
 from textblob import TextBlob
 
