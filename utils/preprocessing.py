@@ -153,28 +153,32 @@ def lemmatize_text(text):
     return " ".join(lemmatizer.lemmatize(word) for word in word_tokenize(text.lower()))
 
 
-# Sentiment branch
+# Sentiment branch (same functions as in TM07, the lyric line plays the role of the sentence)
 
-def vader_scores(texts):
-    """VADER compound of the whole lyric and the mean compound of its lines
-    (a line is the 'sentence' of a song)."""
-    from nltk.sentiment.vader import SentimentIntensityAnalyzer
-    sia = SentimentIntensityAnalyzer()
-    rows = []
-    for text in texts:
-        lines = [line for line in text.split("\n") if line.strip()]
-        rows.append({"vader_whole": sia.polarity_scores(text)["compound"],
-                     "vader_line_mean": np.mean([sia.polarity_scores(l)["compound"] for l in lines])
-                                        if lines else np.nan})
-    return pd.DataFrame(rows)
+import nltk
+from nltk.sentiment.vader import SentimentIntensityAnalyzer
+from textblob import TextBlob
+
+nltk.download("vader_lexicon", quiet=True)
+vader = SentimentIntensityAnalyzer()
 
 
-def textblob_scores(texts):
-    """Second method: TextBlob polarity (-1 to 1) and subjectivity (0 to 1)."""
-    from textblob import TextBlob
-    rows = []
-    for text in texts:
-        sentiment = TextBlob(text).sentiment
-        rows.append({"textblob_polarity": sentiment.polarity,
-                     "textblob_subjectivity": sentiment.subjectivity})
-    return pd.DataFrame(rows)
+def lines_of(text):
+    """The non-empty lines of a lyric (in TM07 these were the sentences of a review)."""
+    return [line for line in text.split("\n") if line.strip()]
+
+
+def vader_wrapper(user_review):
+    """As in TM07: a list gives the mean compound of its lines, a string the compound of the whole text."""
+    if isinstance(user_review, list):
+        scores = [vader.polarity_scores(sentence)["compound"] for sentence in user_review]
+        return float(np.mean(scores)) if scores else np.nan
+    return vader.polarity_scores(user_review)["compound"]
+
+
+def textblob_wrapper(user_review):
+    """As in TM07: a list gives the mean polarity of its lines, a string the polarity of the whole text."""
+    if isinstance(user_review, list):
+        scores = [TextBlob(sentence).sentiment.polarity for sentence in user_review]
+        return float(np.mean(scores)) if scores else np.nan
+    return TextBlob(user_review).sentiment.polarity
