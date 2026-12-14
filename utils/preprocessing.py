@@ -20,6 +20,16 @@ from sklearn.feature_extraction.text import TfidfVectorizer, CountVectorizer
 header_pattern = (r"(?im)^\s*[\[\(\{]?\s*(?:pre-?|post-?)?(?:verse|chorus|hook|refrain|bridge|intro|outro)"
                   r"\b[^\n\]\)\}]{0,40}[\]\)\}]?\s*:?\s*$")
 
+def sound_effect_token(match):
+    """*gunshot* -> soundeffect_gunshot, *phone rings* -> soundeffect_phone_rings.
+    Sound effects are a genre signal (2/3 of the songs with them are rap), so we keep them
+    as one word. *chorus* and *hook* are section markers, so they are removed."""
+    words = match.group(1).lower()
+    if words in ("chorus", "hook", "verse", "bridge", "intro", "outro", "instrumental"):
+        return " "
+    return " soundeffect_" + words.replace(" ", "_") + " "
+
+
 def lyrics_cleaner(raw_text):
     """Light cleaning of one lyric. Removes only what is not sung (EDA 5.8, 5.9, 5.13, 5.14).
     Keeps upper case, punctuation, negations and line breaks, because VADER uses them."""
@@ -29,7 +39,7 @@ def lyrics_cleaner(raw_text):
     #patterns
     section_pattern = r"\[[^\]\n]*\]"                 # [Verse 2: Lil Wayne], [Chorus], [?]  (5.8)
     repeat_pattern = r"\((?:x\s?\d+|\d+\s?x)\)|\sx\d+[ \t]*$"  # (x2), (2x), x2 at the end of a line  (5.8)
-    sound_pattern = r"(?<!\w)\*[a-z ]+\*(?!\w)"      # *gunshot*, but not sh*t  (5.9)
+    sound_pattern = r"(?<![\w*])\*([a-z]+(?: [a-z]+)?)\*(?![\w*])"  # *gunshot*, *phone rings*, but not sh*t or f**k  (5.9)
     url_pattern = r"https?://\S+|www\.\S+"           # (5.9)
     html_pattern = r"<[^>\n]*>"                      # <br>  (5.9)
 
@@ -42,7 +52,7 @@ def lyrics_cleaner(raw_text):
 
     clean_text = re.sub(header_pattern, " ", clean_text)
     clean_text = re.sub(section_pattern + "|" + repeat_pattern, " ", clean_text, flags=re.IGNORECASE | re.MULTILINE)
-    clean_text = re.sub(sound_pattern, " ", clean_text, flags=re.IGNORECASE)
+    clean_text = re.sub(sound_pattern, sound_effect_token, clean_text, flags=re.IGNORECASE)
     clean_text = re.sub(url_pattern + "|" + html_pattern, " ", clean_text)
 
     clean_text = re.sub(r"[ \t]+", " ", clean_text)       # repeated spaces -> one space
