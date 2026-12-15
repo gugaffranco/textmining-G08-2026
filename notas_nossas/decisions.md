@@ -17,6 +17,7 @@ One line per decision: **what** we decided, then **why**. Add new ones at the bo
 - Years 1–1499 are set to NaN and the songs are kept: most are rap and pop, styles that didn't exist then.
 - No row is removed because of its year or length: old texts are real books (misc) and long texts are rap battles.
 - `views` → `log1p(views)`: the distribution is very skewed.
+- Notebook 02 is Afonso's (was `02_Preprocessing_simple`, now `02_Preprocessing`; Lourenço's file was removed and is kept in git history), with the good parts of Lourenço's added to it: it follows the class code more closely and keeps the functions in one place for notebooks 03 and 04.
 - The processed CSVs go to `datasets/processed/` (ignored by git, over 100 MB). Run 02 before 03 and 04: they read those files instead of repeating the cleaning.
 - Sound effects (`*gunshot*`, `*phone rings*`) are removed (`sh*t` and `f**k` are not touched). We were unsure: they are in 1.1% of the songs and 68% of those are rap, so they could help the genre model as tokens (`soundeffect_gunshot`). We chose to remove them because they are not sung, they are rare, and the cleaning stays simpler. Keeping them is a possible test for the genre model.
 
@@ -29,7 +30,7 @@ One line per decision: **what** we decided, then **why**. Add new ones at the bo
 - Main metric: macro-F1, because the classes are very unbalanced (pop 41% vs country 3%).
 
 ## Sentiment analysis
-- Tools: VADER and TextBlob on the cleaned lyrics, with no stopword removal or lemmatization: both were used in TM07; VADER reads capitals, `!!!` and negations, so the text must stay close to the original; TextBlob is a second opinion to see where they disagree.
+- Tools: VADER and TextBlob on the cleaned lyrics, with no stopword removal or lemmatization, as TM07 says ("Keep the sentiment input close to the original text"). Words without a score ("the") count as 0 in both tools, so repeating them changes nothing, while the stopword list holds not, no, don't, very and but, which flip or strengthen the sentiment ("I am not happy": VADER -0.46, without stopwords +0.57); VADER reads capitals, `!!!` and negations, so the text must stay close to the original; TextBlob is a second opinion to see where they disagree.
 - Main VADER score: the mean of the lines. On whole lyrics VADER gives extreme scores (half the songs below -0.94 or above 0.97).
 - Extra question: is the chorus's sentiment different from the verses'? It uses the section headers, which only this kind of data has, and the chorus is the repeated, sung-along part, so it may carry a different mood. Only songs with both a chorus and a verse (~36%) are used. The sample is biased towards recent rap and rb, which goes in the limitations.
 - misc is left out of the chorus vs verse comparison: only 5% of its texts have both tags.
@@ -41,12 +42,14 @@ One line per decision: **what** we decided, then **why**. Add new ones at the bo
   - Cleaning: one `x_pattern` per problem, joined with `"|"` in one `re.sub` (TM02 `extraneous_cleaner`).
   - Section headers in brackets: the book header pattern of TM07 (`r'^\s*\[[^\]]+\]'`).
   - Splitting a song at its headers: `re.split` with a group and slices, as the chapters of The Two Towers (TM02).
+  - Grouping header names into chorus / verse / other: a chain of `if name.startswith(...)`, most specific first (pre/post before chorus), as `pos_family` groups POS tags (TM04).
+  - Taking the name before ":" (`[Chorus: Elvis Presley]` → `chorus`): `.split(":")[0].strip()`, as in TM09.
+  - VADER and TextBlob: `vader_wrapper` and `textblob_wrapper` from TM07. Lemmatization: `lemmatize_all` from TM02.
 - Where we differ from the class code, it is on purpose:
   - URLs: the class `url_pattern` matches words like `you...` and `i.e.` in 15,107 songs (11%) and would delete them; ours only finds the 151 real URLs.
   - Line breaks are kept (the classes replace them with spaces): lyrics have almost no punctuation, so a line plays the role of a sentence (TM07 scores sentences).
 - Package versions: the ones tested in the course (TM06, TM13), installed by the first cell of each notebook: so the notebooks run the same on any computer, also on the older TM01 setup.
 
 ## Still to decide
-- Keep one notebook 02 (Lourenço's or Afonso's).
 - Functions in `.py` files or inside the notebooks: ask the professor.
 - Notebook 01: rename it to `01_Data_Exploration.ipynb`, and update the year text (5.3, 5.4) to match the NaN decision.
