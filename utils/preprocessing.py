@@ -31,8 +31,7 @@ def lyrics_cleaner(raw_text):
     #patterns
     section_pattern = r"\[[^\]\n]*\]"                 # [Verse 2: Lil Wayne], [Chorus], [?]  (5.8)
     repeat_pattern = r"\((?:x\s?\d+|\d+\s?x)\)|\sx\d+[ \t]*$"  # (x2), (2x), x2 at the end of a line  (5.8)
-    marker_pattern = r"\*(?:chorus|hook|verse|bridge|intro|outro|instrumental)\*"  # *chorus* is a header, not a sound  (5.8)
-    sound_pattern = r"(?<![\w*])\*([a-z]+) ?([a-z]*)\*(?![\w*])"  # *gunshot*, *phone rings*, but not sh*t or f**k  (5.9)
+    sound_pattern = r"(?<![\w*])\*[^*\n]{1,40}\*(?![\w*])"  # *gunshot*, *phone rings*, but not sh*t or f**k  (5.9)
     url_pattern = r"https?://\S+|www\.\S+"           # (5.9)
     html_pattern = r"<[^>\n]*>"                      # <br>  (5.9)
 
@@ -44,12 +43,8 @@ def lyrics_cleaner(raw_text):
     clean_text = clean_text.replace("е", "e")        # Cyrillic e that looks like a Latin e (5.14)
 
     clean_text = re.sub(header_pattern, " ", clean_text, flags=re.IGNORECASE | re.MULTILINE)
-    clean_text = re.sub(section_pattern + "|" + repeat_pattern + "|" + marker_pattern, " ", clean_text,
-                        flags=re.IGNORECASE | re.MULTILINE)
-    # sound effects are not sung, but 2/3 of the songs with them are rap, so we keep them as one word:
-    # *gunshot* -> soundeffect_gunshot, *phone rings* -> soundeffect_phonerings
-    clean_text = re.sub(sound_pattern, r" soundeffect_\1\2 ", clean_text, flags=re.IGNORECASE)
-    clean_text = re.sub(url_pattern + "|" + html_pattern, " ", clean_text)
+    clean_text = re.sub(section_pattern + "|" + repeat_pattern, " ", clean_text, flags=re.IGNORECASE | re.MULTILINE)
+    clean_text = re.sub(sound_pattern + "|" + url_pattern + "|" + html_pattern, " ", clean_text)
 
     clean_text = re.sub(r"[ \t]+", " ", clean_text)       # repeated spaces -> one space
     clean_text = re.sub(r" ?\n ?", "\n", clean_text)      # spaces at the start/end of a line

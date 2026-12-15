@@ -18,7 +18,7 @@ One line per decision: **what** we decided, then **why**. Add new ones at the bo
 - No row is removed because of its year or length: old texts are real books (misc) and long texts are rap battles.
 - `views` → `log1p(views)`: the distribution is very skewed.
 - The processed CSVs go to `datasets/processed/` (ignored by git, over 100 MB). Run 02 before 03 and 04: they read those files instead of repeating the cleaning.
-- Sound effects (`*gunshot*`, `*phone rings*`) are kept as one word (`soundeffect_gunshot`): they are not sung, but 2/3 of the songs with them are rap, so they are a genre signal. `*chorus*` and `*hook*` are section markers, so they are removed. `sh*t` and `f**k` are not touched.
+- Sound effects (`*gunshot*`, `*phone rings*`) are removed (`sh*t` and `f**k` are not touched). We were unsure: they are in 1.1% of the songs and 68% of those are rap, so they could help the genre model as tokens (`soundeffect_gunshot`). We chose to remove them because they are not sung, they are rare, and the cleaning stays simpler. Keeping them is a possible test for the genre model.
 
 ## Genre classification
 - The model uses the whole song, not sections: the genre belongs to the whole song, and only ~36% of the songs have section headers.
