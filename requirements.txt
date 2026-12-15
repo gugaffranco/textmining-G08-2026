@@ -1,0 +1,17 @@
+# Package versions used by all our notebooks. The first cell of each notebook installs them with:
+#   %pip install -q -r requirements.txt
+# The versions are the ones tested in the course environment (TM06 and TM13); the last three are
+# not in those classes, so we use versions that work with the rest.
+# Needs Python 3.10, 3.11 or 3.12 (as in TM06).
+# NLTK also needs data: nltk.download(["stopwords", "punkt_tab", "wordnet", "vader_lexicon"]) (done in the notebooks).
+pandas==2.3.3
+numpy==1.26.4
+scipy==1.15.3
+scikit-learn==1.7.2
+nltk==3.9.2
+matplotlib==3.10.7
+seaborn==0.13.2
+networkx==3.4.2
+wordcloud==1.9.6
+textblob==0.20.1
+bottleneck==1.4.2   # speeds up pandas; older versions (as in the course setup) make pandas print a warning
