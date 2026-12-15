@@ -18,7 +18,7 @@ One line per decision: **what** we decided, then **why**. Add new ones at the bo
 - No row is removed because of its year or length: old texts are real books (misc) and long texts are rap battles.
 - `views` → `log1p(views)`: the distribution is very skewed.
 - The processed CSVs go to `datasets/processed/` (ignored by git, over 100 MB). Run 02 before 03 and 04: they read those files instead of repeating the cleaning.
-- Sound effects (`*gunshot*`, everything between asterisks) are removed: only ~2,100 in 135k songs, 879 different ones, too rare to learn from and not sung.
+- Sound effects (`*gunshot*`, `*phone rings*`) are kept as one word (`soundeffect_gunshot`): they are not sung, but 2/3 of the songs with them are rap, so they are a genre signal. `*chorus*` and `*hook*` are section markers, so they are removed. `sh*t` and `f**k` are not touched.
 
 ## Genre classification
 - The model uses the whole song, not sections: the genre belongs to the whole song, and only ~36% of the songs have section headers.
@@ -41,7 +41,6 @@ One line per decision: **what** we decided, then **why**. Add new ones at the bo
   - Cleaning: one `x_pattern` per problem, joined with `"|"` in one `re.sub` (TM02 `extraneous_cleaner`).
   - Section headers in brackets: the book header pattern of TM07 (`r'^\s*\[[^\]]+\]'`).
   - Splitting a song at its headers: `re.split` with a group and slices, as the chapters of The Two Towers (TM02).
-  - Grouping header names into chorus / verse / other: `startswith`, as `pos_family` groups POS tags (TM04).
 - Where we differ from the class code, it is on purpose:
   - URLs: the class `url_pattern` matches words like `you...` and `i.e.` in 15,107 songs (11%) and would delete them; ours only finds the 151 real URLs.
   - Line breaks are kept (the classes replace them with spaces): lyrics have almost no punctuation, so a line plays the role of a sentence (TM07 scores sentences).

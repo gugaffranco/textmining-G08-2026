@@ -15,18 +15,11 @@ import pandas as pd
 
 # Text cleaning (shared by genre and sentiment)
 
-# A section header is a whole line: [Verse 2: Lil Wayne], (Hook x2), {Chorus}, Chorus:, Verse 1: Jay-Z  (5.8)
-header_pattern = (r"(?im)^\s*[\[\(\{]?\s*(?:pre-?|post-?)?(?:verse|chorus|hook|refrain|bridge|intro|outro)"
+# A section header is a whole line (5.8): anything in square brackets ([Verse 2: Lil Wayne], [Interlude])
+# or a section name with or without brackets ((Hook x2), {Chorus}, Chorus:, Verse 1: Jay-Z)
+header_pattern = (r"^\s*\[[^\]\n]+\]\s*:?\s*$"
+                  r"|^\s*[\[\(\{]?\s*(?:pre|post)?[- ]?(?:verse|chorus|hook|refrain|bridge|intro|outro)"
                   r"\b[^\n\]\)\}]{0,40}[\]\)\}]?\s*:?\s*$")
-
-def sound_effect_token(match):
-    """*gunshot* -> soundeffect_gunshot, *phone rings* -> soundeffect_phone_rings.
-    Sound effects are a genre signal (2/3 of the songs with them are rap), so we keep them
-    as one word. *chorus* and *hook* are section markers, so they are removed."""
-    words = match.group(1).lower()
-    if words in ("chorus", "hook", "verse", "bridge", "intro", "outro", "instrumental"):
-        return " "
-    return " soundeffect_" + words.replace(" ", "_") + " "
 
 
 def lyrics_cleaner(raw_text):
@@ -38,7 +31,8 @@ def lyrics_cleaner(raw_text):
     #patterns
     section_pattern = r"\[[^\]\n]*\]"                 # [Verse 2: Lil Wayne], [Chorus], [?]  (5.8)
     repeat_pattern = r"\((?:x\s?\d+|\d+\s?x)\)|\sx\d+[ \t]*$"  # (x2), (2x), x2 at the end of a line  (5.8)
-    sound_pattern = r"(?<![\w*])\*([a-z]+(?: [a-z]+)?)\*(?![\w*])"  # *gunshot*, *phone rings*, but not sh*t or f**k  (5.9)
+    marker_pattern = r"\*(?:chorus|hook|verse|bridge|intro|outro|instrumental)\*"  # *chorus* is a header, not a sound  (5.8)
+    sound_pattern = r"(?<![\w*])\*([a-z]+) ?([a-z]*)\*(?![\w*])"  # *gunshot*, *phone rings*, but not sh*t or f**k  (5.9)
     url_pattern = r"https?://\S+|www\.\S+"           # (5.9)
     html_pattern = r"<[^>\n]*>"                      # <br>  (5.9)
 
@@ -49,9 +43,12 @@ def lyrics_cleaner(raw_text):
     clean_text = clean_text.replace("\u200b", "")         # invisible zero-width space
     clean_text = clean_text.replace("е", "e")        # Cyrillic e that looks like a Latin e (5.14)
 
-    clean_text = re.sub(header_pattern, " ", clean_text)
-    clean_text = re.sub(section_pattern + "|" + repeat_pattern, " ", clean_text, flags=re.IGNORECASE | re.MULTILINE)
-    clean_text = re.sub(sound_pattern, sound_effect_token, clean_text, flags=re.IGNORECASE)
+    clean_text = re.sub(header_pattern, " ", clean_text, flags=re.IGNORECASE | re.MULTILINE)
+    clean_text = re.sub(section_pattern + "|" + repeat_pattern + "|" + marker_pattern, " ", clean_text,
+                        flags=re.IGNORECASE | re.MULTILINE)
+    # sound effects are not sung, but 2/3 of the songs with them are rap, so we keep them as one word:
+    # *gunshot* -> soundeffect_gunshot, *phone rings* -> soundeffect_phonerings
+    clean_text = re.sub(sound_pattern, r" soundeffect_\1\2 ", clean_text, flags=re.IGNORECASE)
     clean_text = re.sub(url_pattern + "|" + html_pattern, " ", clean_text)
 
     clean_text = re.sub(r"[ \t]+", " ", clean_text)       # repeated spaces -> one space
@@ -63,13 +60,15 @@ def lyrics_cleaner(raw_text):
 # Song sections (chorus vs verse), from the RAW lyrics
 
 def section_type(header):
-    """Groups the header names: Hook and Refrain are a chorus."""
-    header = header.lower()
-    if "pre" in header:
-        return "other"                     # pre-chorus is neither a chorus nor a verse
-    if "chorus" in header or "hook" in header or "refrain" in header:
+    """Groups the header names into chorus, verse or other. Only the name before ":" counts,
+    so [Chorus: Elvis Presley] is a chorus. Pre-chorus and post-chorus are other."""
+    name = header.lower().strip(" \t\n[](){}:")
+    name = name.split(":")[0].strip()
+    if name.startswith(("pre", "post")):
+        return "other"
+    if name.startswith(("chorus", "hook", "refrain")):
         return "chorus"
-    if "verse" in header:
+    if name.startswith("verse"):
         return "verse"
     return "other"
 
@@ -79,7 +78,7 @@ def split_sections(raw_text):
     if not isinstance(raw_text, str):
         return []
     # re.split with a group returns [text before, header 1, text 1, header 2, text 2, ...]
-    parts = re.split("(" + header_pattern[5:] + ")", raw_text, flags=re.IGNORECASE | re.MULTILINE)
+    parts = re.split("(" + header_pattern + ")", raw_text, flags=re.IGNORECASE | re.MULTILINE)
     sections = []
     for header, text in zip(parts[1::2], parts[2::2]):
         text = lyrics_cleaner(text)
