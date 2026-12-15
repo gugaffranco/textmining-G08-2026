@@ -10,7 +10,7 @@ Changes (everything else is the same as utils/preprocessing.py):
   4. header_pattern uses flags= like the other patterns, so split_sections() no longer needs [5:].
 
 Comparison with utils/preprocessing.py (full train set, 134,967 songs):
-  - Songs with a chorus and a verse: 48,837 -> 49,147 (36.2% -> 36.4%)
+  - Songs with a chorus and a verse: 48,837 -> 49,149 (36.2% -> 36.4%)
   - Post-chorus sections wrongly counted as chorus: ~3,900 -> 0
   - Headers mistyped because of the artist name: ~260 -> 0
   - Songs where text after [Interlude], [Guitar Solo]... joined the previous section: up to 8,600 -> 0
@@ -36,8 +36,9 @@ import pandas as pd
 
 # A section header is a whole line (5.8):
 #   - anything in square brackets: [Verse 2: Lil Wayne], [Interlude], [Guitar Solo]
+#     (the book header pattern of TM07, r'^\s*\[[^\]]+\]', limited to one line and ending the line)
 #   - a section name, with or without brackets: (Hook x2), {Chorus}, Chorus:, Verse 1: Jay-Z
-header_pattern = (r"^\s*\[[^\]\n]*\]\s*:?\s*$"
+header_pattern = (r"^\s*\[[^\]\n]+\]\s*:?\s*$"
                   r"|^\s*[\[\(\{]?\s*(?:pre|post)?[- ]?(?:verse|chorus|hook|refrain|bridge|intro|outro)"
                   r"\b[^\n\]\)\}]{0,40}[\]\)\}]?\s*:?\s*$")
 
@@ -75,11 +76,11 @@ def lyrics_cleaner(raw_text):
 # Song sections (chorus vs verse), from the RAW lyrics
 
 def section_type(header):
-    """Groups the header names by their first word: Hook and Refrain are a chorus.
-    Only the name counts, not the artist after ":" ([Chorus: Elvis Presley] is a chorus)."""
-    name = header.lower().strip(" \t\n[](){}:")
-    name = name.split(":")[0]
-    if name.startswith(("pre", "post")):
+    """Group a section header into chorus, verse or other (same idea as pos_family in TM04).
+    Only the name before ":" counts, not the artist ([Chorus: Elvis Presley] is a chorus)."""
+    name = header.lower().strip(" \t\n[](){}:")      # "[Chorus: Elvis Presley]" -> "chorus: elvis presley"
+    name = name.split(":")[0].strip()                 # -> "chorus"  (split and strip as in TM09)
+    if name.startswith(("pre", "post")):              # checked first, as NNP before NN in TM04
         return "other"                     # pre-chorus and post-chorus are not the chorus
     if name.startswith(("chorus", "hook", "refrain")):
         return "chorus"
@@ -92,7 +93,8 @@ def split_sections(raw_text):
     """Splits a lyric at its header lines. Returns a list of (section_type, clean text)."""
     if not isinstance(raw_text, str):
         return []
-    # re.split with a group returns [text before, header 1, text 1, header 2, text 2, ...]
+    # As the chapters of The Two Towers in TM02: re.split with a group keeps the headers,
+    # so it returns [text before, header 1, text 1, header 2, text 2, ...]
     parts = re.split("(" + header_pattern + ")", raw_text, flags=re.IGNORECASE | re.MULTILINE)
     sections = []
     for header, text in zip(parts[1::2], parts[2::2]):

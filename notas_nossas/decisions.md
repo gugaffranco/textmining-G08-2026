@@ -1,14 +1,14 @@
 # Project decisions
 
-One line per decision. Add new ones at the bottom of their section.
+One line per decision: **what** we decided, then **why**. Add new ones at the bottom of their section.
 
 ## Data and EDA
-- The EDA uses the raw data; all cleaning is done in notebook 02.
+- The EDA uses the raw data; all cleaning is done in notebook 02: the EDA shows the data as we received it, and every cleaning step is then justified by something the EDA found.
 - Non-English lyrics are not a concern: almost none in the data (45 flagged texts are tables and credits, not other languages).
 - Translations (Genius translation accounts) are kept: they are translations into English with a valid genre. They are flagged so we can test with and without them.
 
 ## Preprocessing
-- The raw `lyrics` column is never changed; one cleaned column is shared by both tasks.
+- The raw `lyrics` column is never changed; one cleaned column is shared by both tasks: the song sections have to be split from the raw text (the cleaned one has no headers), and anyone can compare raw and clean.
 - Removed: section headers, `[?]` notes, `(x2)` marks, URLs and HTML, because they are not sung.
 - Fixed: curly apostrophes (`don’t` → `don't`) and the Cyrillic "е" (`thе` → `the`), because otherwise they create fake new words.
 - Kept: capitals, punctuation, negations, contractions and line breaks, because VADER uses them.
@@ -17,24 +17,37 @@ One line per decision. Add new ones at the bottom of their section.
 - Years 1–1499 are set to NaN and the songs are kept: most are rap and pop, styles that didn't exist then.
 - No row is removed because of its year or length: old texts are real books (misc) and long texts are rap battles.
 - `views` → `log1p(views)`: the distribution is very skewed.
-- The processed CSVs go to `datasets/processed/` (ignored by git, over 100 MB). Run 02 before 03 and 04.
+- The processed CSVs go to `datasets/processed/` (ignored by git, over 100 MB). Run 02 before 03 and 04: they read those files instead of repeating the cleaning.
+- Sound effects (`*gunshot*`, everything between asterisks) are removed: only ~2,100 in 135k songs, 879 different ones, too rare to learn from and not sung.
 
 ## Genre classification
-- The model uses the whole song, not sections.
-- Start with TF-IDF on unigrams, with stopwords kept; bigrams, stopword removal, lemmatization and BoW are tested one at a time.
+- The model uses the whole song, not sections: the genre belongs to the whole song, and only ~36% of the songs have section headers.
+- Section headers are removed from the text: they show how Genius users format the page, not the lyrics (65% of rap songs have them vs 8% of misc). The task is to classify from the lyrics, so the model must not learn the formatting.
+- Start with TF-IDF on unigrams, with stopwords kept; bigrams, stopword removal, lemmatization and BoW are tested one at a time: TF-IDF already gives common words a low weight, and changing one thing at a time shows what each step adds.
 - Contractions stay one word (`ain't`, `y'all`): rap uses them 2–3 times more than other genres.
 - The vectorizer is fitted inside each CV fold, so the validation songs never leak into the vocabulary.
 - Main metric: macro-F1, because the classes are very unbalanced (pop 41% vs country 3%).
 
 ## Sentiment analysis
-- Tools: VADER and TextBlob on the cleaned lyrics, with no stopword removal or lemmatization.
+- Tools: VADER and TextBlob on the cleaned lyrics, with no stopword removal or lemmatization: both were used in TM07; VADER reads capitals, `!!!` and negations, so the text must stay close to the original; TextBlob is a second opinion to see where they disagree.
 - Main VADER score: the mean of the lines. On whole lyrics VADER gives extreme scores (half the songs below -0.94 or above 0.97).
-- Extra question: is the chorus's sentiment different from the verses'? Only songs with both a chorus and a verse (~36%) are used. The sample is biased towards recent rap and rb, which goes in the limitations.
+- Extra question: is the chorus's sentiment different from the verses'? It uses the section headers, which only this kind of data has, and the chorus is the repeated, sung-along part, so it may carry a different mood. Only songs with both a chorus and a verse (~36%) are used. The sample is biased towards recent rap and rb, which goes in the limitations.
 - misc is left out of the chorus vs verse comparison: only 5% of its texts have both tags.
+- Section types are kept in a separate table (chorus, verse, other) to compare the sentiment of the different parts of the song. Post-chorus and pre-chorus count as other: they are the transitions around the chorus, not the chorus, so counting them as chorus would mix them in.
+- Section labels are fixed: a whole line in [brackets] starts a new section ([Interlude] is not part of the verse before it), and only the name before ":" decides the type ([Chorus: Elvis Presley] is a chorus). Otherwise ~4,000 "choruses" would really be post-choruses, and the chorus vs verse comparison would compare the wrong text.
+
+## Code: following the classes
+- Where the classes have code that does what we need, we use it: the professors know it, and we can explain it in the defence.
+  - Cleaning: one `x_pattern` per problem, joined with `"|"` in one `re.sub` (TM02 `extraneous_cleaner`).
+  - Section headers in brackets: the book header pattern of TM07 (`r'^\s*\[[^\]]+\]'`).
+  - Splitting a song at its headers: `re.split` with a group and slices, as the chapters of The Two Towers (TM02).
+  - Grouping header names into chorus / verse / other: `startswith`, as `pos_family` groups POS tags (TM04).
+- Where we differ from the class code, it is on purpose:
+  - URLs: the class `url_pattern` matches words like `you...` and `i.e.` in 15,107 songs (11%) and would delete them; ours only finds the 151 real URLs.
+  - Line breaks are kept (the classes replace them with spaces): lyrics have almost no punctuation, so a line plays the role of a sentence (TM07 scores sentences).
+- Package versions: the ones tested in the course (TM06, TM13), installed by the first cell of each notebook: so the notebooks run the same on any computer, also on the older TM01 setup.
 
 ## Still to decide
 - Keep one notebook 02 (Lourenço's or Afonso's).
-- Remove all sound effects (`*gunshot*`, everything between asterisks): only ~2,100 in 135k songs, 879 different ones, too rare to learn from.
-- Section types: use Lourenço's header rules (post-chorus kept separate from chorus, `[Interlude]` starts a new section).
 - Functions in `.py` files or inside the notebooks: ask the professor.
 - Notebook 01: rename it to `01_Data_Exploration.ipynb`, and update the year text (5.3, 5.4) to match the NaN decision.
