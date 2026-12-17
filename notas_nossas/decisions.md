@@ -28,6 +28,7 @@ One line per decision: **what** we decided, then **why**. Add new ones at the bo
 - Contractions stay one word (`ain't`, `y'all`): rap uses them 2–3 times more than other genres.
 - The vectorizer is fitted inside each CV fold, so the validation songs never leak into the vocabulary.
 - Main metric: macro-F1, because the classes are very unbalanced (pop 41% vs country 3%).
+- Stopwords are kept in the final model (17 Dec): removing them is a choice, not a rule, and the target is the genre, which depends on style (rap uses i / my / i'm, pop and rb use you / me, rock and country the / and). Tested in notebook 03: without stopwords the macro-F1 drops (0.45 vs 0.46 in the 15 Dec run). The IDF already lowers the weight of common words, the logistic regression gives ~0 weight to words that don't separate the genres, and bigrams like "you know" need them.
 
 ## Sentiment analysis
 - Tools: VADER and TextBlob on the cleaned lyrics, with no stopword removal or lemmatization, as TM07 says ("Keep the sentiment input close to the original text"). Words without a score ("the") count as 0 in both tools, so repeating them changes nothing, while the stopword list holds not, no, don't, very and but, which flip or strengthen the sentiment ("I am not happy": VADER -0.46, without stopwords +0.57); VADER reads capitals, `!!!` and negations, so the text must stay close to the original; TextBlob is a second opinion to see where they disagree.
