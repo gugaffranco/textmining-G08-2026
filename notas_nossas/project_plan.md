@@ -42,7 +42,7 @@ The two tasks share data loading, EDA and section splitting. After that they nee
 ## 4. Shared steps (both tasks)
 
 - [ ] Load data and look at it (data description for the report)
-- [ ] Split lyrics into sections using the tags (see `sa_chorus_vs_verse.md`). This also answers the brief's question: *"Did you use the entire song or split sections into different columns?"*
+- [ ] Split lyrics into sections using the tags. This also answers the brief's question: *"Did you use the entire song or split sections into different columns?"*
 - [ ] Clean the tags: catch variants (`[Verse One]`, `[Hook x2]`, `[Pre Chorus]`), and put `[?]`, `[Instrumental]` and similar tags in "other"
 - [ ] EDA that leads to decisions (the brief says: no charts that don't help answer the problem)
 
@@ -75,7 +75,7 @@ The two tasks share data loading, EDA and section splitting. After that they nee
 - [ ] (a) Main sentiments per genre
 - [ ] (b) Change in sentiment over the years
 - [ ] (c) Does sentiment affect popularity (views)?
-- [ ] (extra) Chorus vs verse sentiment (see `sa_chorus_vs_verse.md`)
+- ~~(extra) Chorus vs verse sentiment~~ dropped on 15 Dec (see decisions.md)
 
 ## 7. Open questions
 
