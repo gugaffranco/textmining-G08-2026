@@ -15,11 +15,19 @@ import pandas as pd
 
 # Text cleaning (shared by genre and sentiment)
 
-# A section header is a whole line (5.8): anything in square brackets ([Verse 2: Lil Wayne], [Interlude])
-# or a section name with or without brackets ((Hook x2), {Chorus}, Chorus:, Verse 1: Jay-Z)
+# A section header is a whole line (5.8): anything in square brackets ([Verse 2: Lil Wayne], [Interlude]),
+# a section name in brackets ((Hook x2), {Chorus}), or a section name alone or followed by a symbol, a number,
+# "repeat" or "to fade" (Chorus:, Verse 1: Jay-Z, Verse Two). So the sung "Bridge over troubled water" stays
+header_name = r"(?:pre|post)?[- ]?(?:verse|chorus|hook|refrain|bridge|intro|outro)\b"
+after_name = (r"(?=\s*$"                                                      # Chorus
+              r"|[^\S\n]*(?:\d|x ?\d|[^\w\s',])"                              # Verse 1, Hook x2, Chorus (x2)
+              r"|[^\n:]*:"                                                    # Chorus:, Verse One: Nas
+              r"|\s+(?:one|two|three|four|[ivx]+)\s*(?:[^\w\s',]|$)"          # Verse Two, Verse II
+              r"|\s+(?:repeat|(?:to|till?|until|'til) (?:fade|end)))")        # Chorus repeat, Chorus to fade
+header_end = r"[^\n\]\)\}]{0,40}[\]\)\}]?\s*:?\s*$"
 header_pattern = (r"^\s*\[[^\]\n]+\]\s*:?\s*$"
-                  r"|^\s*[\[\(\{]?\s*(?:pre|post)?[- ]?(?:verse|chorus|hook|refrain|bridge|intro|outro)"
-                  r"\b[^\n\]\)\}]{0,40}[\]\)\}]?\s*:?\s*$")
+                  r"|^\s*[\[\(\{]\s*" + header_name + header_end +
+                  r"|^\s*" + header_name + after_name + header_end)
 
 
 def lyrics_cleaner(raw_text):
@@ -31,6 +39,11 @@ def lyrics_cleaner(raw_text):
     #patterns
     section_pattern = r"\[[^\]\n]*\]"                 # [Verse 2: Lil Wayne], [Chorus], [?]  (5.8)
     repeat_pattern = r"\((?:x\s?\d+|\d+\s?x)\)|\sx\d+[ \t]*$"  # (x2), (2x), x2 at the end of a line  (5.8)
+    section_name = r"(?:(?:pre|post)[- ]*)?(?:chorus|hook|refrain|verse|bridge|intro|outro)"
+    mark_pattern = (r"\(?\brepeat (?:the )?" + section_name + r"s?\b(?: ?\d?x ?\d?)?\)?"    # repeat chorus, (Repeat Hook 2x)
+                    r"|\(" + section_name + r" ?\d*\)"                                      # (chorus), (Verse 1)
+                    r"|\(?\b" + section_name + r" ?(?:x ?\d+|\d+ ?x)\b\)?"                  # chorus x2, (hook 2x)
+                    r"|\b" + section_name + r" ?\d* ?:")                                     # chorus:, verse 1:
     sound_pattern = r"(?<![\w*])\*[^*\n]{1,40}\*(?![\w*])"  # *gunshot*, *phone rings*, but not sh*t or f**k  (5.9)
     url_pattern = r"https?://\S+|www\.\S+"           # (5.9)
     html_pattern = r"<[^>\n]*>"                      # <br>  (5.9)
@@ -44,6 +57,7 @@ def lyrics_cleaner(raw_text):
 
     clean_text = re.sub(header_pattern, " ", clean_text, flags=re.IGNORECASE | re.MULTILINE)
     clean_text = re.sub(section_pattern + "|" + repeat_pattern, " ", clean_text, flags=re.IGNORECASE | re.MULTILINE)
+    clean_text = re.sub(mark_pattern, " ", clean_text, flags=re.IGNORECASE)  # marks in the middle of a line (5.8)
     clean_text = re.sub(sound_pattern + "|" + url_pattern + "|" + html_pattern, " ", clean_text)
 
     clean_text = re.sub(r"[ \t]+", " ", clean_text)       # repeated spaces -> one space
@@ -125,14 +139,15 @@ def drop_bad_rows(df, clean_col="lyrics_clean"):
     return df, pd.Series(report, name="rows")
 
 
-# Genre branch: lemmatization (same as lemmatize_all in TM02)
+# Genre branch: lemmatization and stemming (as in TM02)
 
 import nltk
-from nltk.stem import WordNetLemmatizer
+from nltk.stem import PorterStemmer, WordNetLemmatizer
 from nltk.tokenize import word_tokenize
 
 nltk.download(["wordnet", "omw-1.4", "punkt_tab"], quiet=True)
 wordnet_lem = WordNetLemmatizer()
+porterstemmer = PorterStemmer()
 
 
 def lemmatize_all(token):
@@ -146,6 +161,12 @@ def lemmatize_all(token):
 def lemmatize_text(text):
     """Only for the lemmatization test: word_tokenize, lower case and lemmatize_all, as in TM02."""
     return " ".join(lemmatize_all(item.lower()) for item in word_tokenize(text))
+
+
+def stem_text(text):
+    """Only for the stemming test: word_tokenize, lower case and PorterStemmer, as in TM02."""
+    tokens = [item.lower() for item in word_tokenize(text)]
+    return " ".join([porterstemmer.stem(item) for item in tokens])
 
 
 # Sentiment branch (same functions as in TM07, the lyric line plays the role of the sentence)
