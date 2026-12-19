@@ -23,6 +23,12 @@ Sections: one per notebook. Notebook 04 is done; 01, 02 and 03 are still to fill
    - **b)** Over time: the mean per genre and decade, with the number of songs underneath.
    - **c)** Popularity: the correlation between sentiment and `log_views`, and the median views per label.
 
+### VADER and TextBlob in two sentences
+- **VADER:** a dictionary of words rated by people, adjusted for negations ("not"), intensifiers ("very"), CAPITALS and "!", then **added up** and squashed into a score from -1 to +1. No training: it's a ready-made scorer.
+- **TextBlob:** also a dictionary of rated words with similar rules, but it mostly **averages** the words it knows, which is why it works on a whole lyric.
+
+The details below are for when they ask more.
+
 ### How VADER works (know this well)
 VADER has a dictionary of **7,502 words**, each scored by people from -4 (very negative) to +4 (very positive). "love" is +3.2, "happy" +2.7, "broke" -1.8. Words that aren't in the dictionary ("baby", "heart", "dance") count as 0.
 
@@ -78,7 +84,15 @@ TextBlob also has a dictionary of scored words, with its own rules for negation 
 ### Questions they may ask, with answers
 
 **Why VADER and TextBlob?**
-Both are from class (TM07). VADER is built for short, informal text and reads negations, CAPITALS and "!". It handles negation better than TextBlob: "I don't love you" is -0.52 in VADER but +0.50 in TextBlob. Both are fast enough to score 135k songs on a laptop.
+Both are from class (TM07), and both are fast enough to score 135k songs on a laptop.
+
+**Why VADER as the main score, and not TextBlob?** *(they will almost certainly ask)*
+1. **Negations written as contractions.** Lyrics are full of "don't", "can't", "ain't". TextBlob misses them: "I don't love you" is **+0.50** in TextBlob (positive!) but **-0.52** in VADER. With a plain "not" both are right ("I am not happy": VADER -0.46, TextBlob -0.40), so don't say TextBlob ignores negation in general.
+2. **It was built for short, informal text** (social media), which is closer to lyrics than the texts TextBlob's word list comes from.
+3. **It has a published cut-off** for the labels (±0.05, see "Why the ±0.05 cut-off?" below). TextBlob has none.
+4. **It suits the line-by-line scoring.** TM07 scores each sentence with VADER and averages them; we do the same with lines.
+
+Why we still use TextBlob: see "Why compare VADER and TextBlob?" below.
 
 **Why not a transformer or a trained model?**
 To train a model we would need songs labelled with their true sentiment, and we have none. A pre-trained transformer wasn't covered in class and is too slow for 135k songs on a CPU. NRC (emotions) was considered, but it wasn't in class either.
@@ -98,7 +112,7 @@ In class, TM07 never splits documents into positive, neutral and negative. It ke
 **Why compare VADER and TextBlob?**
 1. **We have no correct answers.** In TM07 the reviews had star ratings to check the scores against; lyrics have no "true sentiment". Agreement between two independent tools, plus reading the cases where they disagree, is the only check we have.
 2. **It shows the conclusion doesn't depend on one tool.** TextBlob gives the same genre order as VADER (rap lowest, rb and country highest).
-3. **They make different mistakes.** VADER is better with negation; TextBlob doesn't add words up.
+3. **They make different mistakes.** TextBlob misses contractions like "don't" (see above); VADER adds words up, so long texts push it to the extremes.
 4. TM07 does this comparison itself, with the same code.
 
 **r = 0.49 is low. Can you trust the scores?**
@@ -177,7 +191,20 @@ Suggested answer: the score reflects the song as it's sung, and a repeated choru
 *To fill in.*
 
 ## Notebook 02: Preprocessing
-*To fill in.*
+*To fill in. First entry below.*
+
+### The section-header cleaning (Afonso's fix, 17 Dec)
+**What it does:** removes Genius section marks, which are not sung, from the lyrics:
+- **Whole header lines:** `[Verse 2: Lil Wayne]`, `(Hook x2)`, `Chorus:`.
+- **Marks inside a line:** `repeat chorus`, `(Chorus)`, `chorus:`, `hook x2`.
+
+**Why:** notebook 03 showed "repeat chorus" among the top words for pop, so these marks were getting through and being counted as lyrics.
+
+**How it's built:** like TM02's `extraneous_cleaner`, with one named pattern per problem, joined with `"|"` and applied with `re.sub`. The flags `IGNORECASE` and `MULTILINE` are used in TM07.
+
+**The part that goes beyond class: the lookahead `(?=...)`.** A section word (verse, chorus, hook, bridge, intro, outro…) only counts as a header when something header-like comes **after** it: a number (`Verse 1`), `x2`, a colon (`Chorus:`), a Roman numeral, "repeat" or "to fade". The lookahead checks what follows without removing it. That's why the sung line "Bridge over troubled water" stays: "over" isn't header-like.
+
+*To prepare later: walk through `header_pattern` and `mark_pattern` in `utils/preprocessing.py` line by line.*
 
 ## Notebook 03: Genre classification
 *To fill in.*
