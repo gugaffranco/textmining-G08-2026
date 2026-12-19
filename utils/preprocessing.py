@@ -31,8 +31,7 @@ header_pattern = (r"^\s*\[[^\]\n]+\]\s*:?\s*$"
 
 
 def lyrics_cleaner(raw_text):
-    """Light cleaning. Removes only what is not sung. Keeps upper case, punctuation, 
-    negations and line breaks, because VADER uses them."""
+    """Light cleaning. Removes only what is not sung. Keeps upper case, punctuation, negations and line breaks, because VADER uses them."""
     if not isinstance(raw_text, str):
         return ""
 
