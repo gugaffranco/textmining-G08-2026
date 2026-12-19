@@ -183,7 +183,9 @@ The model then "predicts" a text it already saw, and the validation score comes 
 - **90 train rows** have lyrics that appear word for word in `test.csv` (pop 64, misc 17, rock 6, country 2, rap 1).
 - Nothing to remove here; just be aware of it.
 
-**Order of operations:** (1) drop placeholders → (2) drop conflicting groups → (3) `drop_duplicates(subset="lyrics")`.
+*Used in:* 01 section 5.2 (train vs test). We only report the number and don't use it to tune anything.
+
+**Order of operations** (as in `drop_bad_rows`, 02 section 5): (1) drop placeholders, (2) drop lyrics with no words left, (3) drop conflicting groups, (4) drop duplicates, keeping the copy with the most views.
 
 ---
 
@@ -202,43 +204,25 @@ How often a song has them depends heavily on the genre:
 | misc | 8% |
 
 If we keep them, the model learns *"has brackets → rap/rb"*, which describes how Genius users format pages, not the lyrics.
-**➡ Remove `[ … ]` blocks during preprocessing**, e.g. `re.sub(r"\[.*?\]", " ", text)`, or keep them as a separate feature only if we decide to on purpose.
 They also include artist names (`[Verse 2: Lil Wayne]`), which leaks information about the artist.
+**➡ Remove them during preprocessing.**
 
-Titles carry hints too:
-
-| word in title | tags |
-|---|---|
-| Freestyle | rap 748 / everything else 52 |
-| Cypher | rap 58 / 0 |
-| Rap Battle | rap 21 / 0 |
-| Chapter | misc 159 / rest 38 |
-| Translation | pop 320, rap 174, rock 56… |
+*Used in:* 01 section 5.8 (section markers). 02 section 3 (`lyrics_cleaner`) removes the headers, the marks inside a line, `(x2)` and the `*...*` sound effects. 02 section 6 keeps the flag `has_section_markers`, and 02 section 4 splits the sections **before** cleaning.
 
 ---
 
 ## 5b. Rap battles: KEEP them (as rap)
 
-Real battle content comes from leagues and channels like URLtv, King of the Dot, Grind Time Now, Don't Flop, Scribble Jam, Epic Rap Battles of History and VideoGameRapBattles.
-
-| | train | test |
-|---|---|---|
-| battle rows | **89** | **28** |
-| tagged rap | 86 | ? |
-| tagged misc | 3 | ? |
-
-The 3 tagged misc: *"Calicoe vs. Aye Verb"* and *"Murda Mook vs. Tay Roc"* (URLtv), and *"Imagine - ADD Presents: Dialogue with Black Ice"* (Black Ice, a spoken-word piece).
+Real battle content comes from leagues and channels like URLtv, King of the Dot and Epic Rap Battles of History.
+Most of them are already tagged rap (the 2 URLtv battles tagged misc are *"Calicoe vs. Aye Verb"* and *"Murda Mook vs. Tay Roc"*).
 
 **Why keep them:**
-- **97% are already tagged rap**, so the label is consistent.
+- The label is already consistent (rap).
 - Battles are rap: rhymes, slang, insults, wordplay. They teach the model real rap vocabulary.
-- **The test set has ~28 battles too.** If we delete them from train, the model has never seen one and could guess misc for them.
-- They are long (median 314 words) but not extreme. Rap songs in general are already the longest genre.
+- **The test set has battles too.** If we delete them from train, the model has never seen one and could guess misc for them.
+- They are long, but rap songs in general are already the longest genre.
 
-**Optional:** relabel the 2 URLtv battles tagged misc to rap, or just leave them; 2 rows don't change anything.
-
-⚠️ A simple filter like `title.contains("battle|vs")` is **wrong**. It also matches *"The Battle of Life Chap. 2"* (Dickens), *"When The Battle Is Over"* (gospel), *"Me vs Maradona vs Elvis"* (Brand New, rock) and Godsmack/Disturbed songs.
-Filter by battle-league artist names instead if you ever need to find them.
+*Used in:* 01 section 5.6 (10 of the 15 longest rap texts are battles, kept as rap). No row is removed or relabelled.
 
 ---
 
@@ -249,22 +233,21 @@ The question was whether to delete words that show a text is a book, like *chapt
 
 | word | rows in train (title / lyrics) | rows in test (title / lyrics) | tags of the train rows whose lyrics contain it |
 |---|---|---|---|
-| `Chap.` | 565 / 10 | **158** / 5 | misc 9, rap 1 |
+| `Chap.` | 567 / 10 | **158** / 5 | misc 9, rap 1 |
 | `chapter` | 191 / 676 | 43 / 145 | misc 250, **rap 242**, pop 110, rock 56 |
-| `act I/II/…` | 120 / 214 | 40 / 50 | rap 88, misc 78 |
 | `poem` | 46 / 303 | 12 / 66 | misc 110, rap 106 |
 | `scene` | 167 / 3,032 | 47 / 869 | rap 1,555, pop 708 |
 
 **Why keep them:**
 1. **`misc` = "not a song" is a real class we have to predict.** The test set has the same books: 158 test titles contain `Chap.`.
-   Words like *chapter* are exactly what lets the model recognise misc. Removing them makes misc harder to predict, and misc is one of our better classes (F1 ≈ 0.62).
+   Words like *chapter* are exactly what lets the model recognise misc. Removing them makes misc harder to predict, and misc is one of our better classes (F1 0.59 in notebook 03).
 2. **They aren't only book words.** *"chapter"* appears in 242 rap lyrics (*"new chapter in my life"*) and *"scene"* mostly in rap.
    A manual word list would remove real lyric words too.
 3. TF-IDF already gives these words the right weight. Rare, class-specific words get high IDF, so we don't need to decide by hand.
 
-**What we *should* remove** is formatting that has nothing to do with genre (section 5): `[Verse 1: X]`, `[Chorus]`, `*inaudible*`, URLs.
-Book words are content; the bracket markers are formatting.
 *Rule of thumb: remove something only if it's (a) formatting rather than content, or (b) wouldn't be available or the same in test.*
+
+*Used in:* 02 section 3, "Kept" table (book words row). 01 section 5.10 shows misc is recognised by book language.
 
 ---
 
@@ -272,35 +255,34 @@ Book words are content; the bracket markers are formatting.
 
 - **45 rows have `year = 1`**, plus other impossible values such as 3, 4, 6, 14, 17, 22, 69 and 210. These are missing values written as a placeholder; the lyrics are fine.
 - **Old years can be real**: Darwin (1859), Thoreau (1854) and Shakespeare (1590s) are all `misc` and correctly dated.
-- ⚠️ Our current rule ("drop every row with year < 1600") **deletes good text because of one bad metadata field**.
-  It's better to set impossible years to `NaN` and keep the row, since we classify from the lyrics anyway.
+- It's better to set impossible years to `NaN` and keep the row, since we classify from the lyrics anyway.
 - `views` is very skewed (median 89, mean 3,413, max 3.6M). Use `log1p(views)` if we use it.
-- `features` is not empty (`!= "{}"`) in 17% of rows. It's a set-like string, e.g. `{"Corey J."}`, and needs parsing.
+
+*Used in:* 01 sections 4, 5.3 and 5.5. 02 section 6 sets years **before 1500** to `NaN` (the rows are kept) and adds `log_views`, used in notebook 04 for question c.
 
 ---
 
 ## 7. Recommended cleaning plan
 
-| step | action | why |
-|---|---|---|
-| 1 | Drop the ~4 empty, URL-only or placeholder lyrics | no content |
-| 2 | Remove URLs inside lyrics | noise |
-| 3 | Drop the 11 "Tell us that you would like to have the lyrics…" placeholders; drop the 13 conflicting-tag groups (26 rows); then `drop_duplicates(subset="lyrics")` (see §4) | fake text, contradictory labels, CV leakage |
-| 4 | Remove `[Verse]`/`[Chorus]`/`*…*` markers | formatting habit, leaks artist names |
-| 5 | Set impossible years to `NaN` instead of dropping the rows | keeps good lyrics |
-| 6 | **Keep `misc`** non-song texts | consistent class, also in test |
-| 7 | Decide on translations (keep, or test dropping them) | trade-off |
-| 8 | **Don't mass-relabel** with a model. At most drop the 469 songs flagged by both models (Darwin tagged rap, Snoop tagged pop, homework tagged rap…), and compare scores with and without them | relabelling with a model is circular; test has the same noise |
-| 9 | Use class weights and macro-F1 | strong class imbalance |
-| 10 | In the report, describe the label noise (rap tagged pop, split artists) | explains the weaker pop/rock/rb/country scores |
+| step | action | why | done? |
+|---|---|---|---|
+| 1 | Drop the empty, URL-only or placeholder lyrics | no content | Yes, 02 section 5 (only 1 row had no words left) |
+| 2 | Remove URLs inside lyrics | noise | Yes, `lyrics_cleaner`, 02 section 3 |
+| 3 | Drop the 8 "Tell us that you would like to have the lyrics…" placeholders; drop the conflicting-tag groups; then keep one copy of each duplicate (see §4) | fake text, contradictory labels, CV leakage | Yes, `drop_bad_rows`, 02 section 5 (duplicates compared on the cleaned lyrics, keeping the most viewed copy) |
+| 4 | Remove `[Verse]`/`[Chorus]`/`*…*` markers | formatting habit, leaks artist names | Yes, 02 section 3 |
+| 5 | Set impossible years to `NaN` instead of dropping the rows | keeps good lyrics | Yes, years below 1500, 02 section 6 |
+| 6 | **Keep `misc`** non-song texts | consistent class, also in test | Yes |
+| 7 | Decide on translations (keep, or test dropping them) | trade-off | Yes, kept with a flag (02 section 6). 03 section 4.2 gives the same score with and without them |
+| 8 | **Don't mass-relabel** with a model | relabelling with a model is circular; test has the same noise | Partly. Nothing is relabelled or dropped. The noise is measured with the artist majority check in 01 section 5.12 instead |
+| 9 | Use class weights and macro-F1 | strong class imbalance | Yes, notebook 03 |
+| 10 | In the report, describe the label noise (rap tagged pop, split artists) | explains the weaker pop/rock/rb/country scores | In the notebooks (01 section 5.12, 03 Wrapping up). Still to write in the report |
 
 ---
 
-### Reproducing the suspect list
-The classifier output (one row per song: `tag`, `pred`, `pmax`, `p_given`, `rapdens`, `art_maj`, `art_share`, `art_n`) was saved to a CSV.
-Suspects = `pred != tag & pmax > 0.9 & p_given < 0.03`.
-Section 1 uses both models (the fast SGD one and the big logistic-regression one); "flagged by both" = the 469 songs in both suspect lists.
-Section 2's pop/rock numbers come from the fast model; the big model gives a similar picture (≈ 10,100 pop→rock and 13,500 rock→pop "confusions"), which confirms the overlap between the genres.
+### Old baseline (not comparable with notebook 03)
+An earlier exploratory run (TF-IDF 1–2-grams + logistic regression, 5-fold CV on all of train, 300k features) reported **macro-F1 ≈ 0.55 / accuracy ≈ 0.65**.
+Its script is not in the repo, so we can't reproduce it exactly.
 
-**Baseline to beat:** a plain TF-IDF (1–2-grams) + logistic regression already reaches **macro-F1 ≈ 0.55 / accuracy ≈ 0.65**.
-Per class F1: rap 0.87, pop 0.63, misc 0.62, rock 0.49, country 0.36, rb 0.33.
+When we rerun that setup on the raw lyrics (19 Dec), we get **0.46** without class weights and **0.52** with balanced class weights, so the 0.55 doesn't reproduce.
+Removing the section markers alone (which carry artist names, see §5) lowers it to **0.50**. Part of the old score came from that leakage, so the two numbers can't be compared directly.
+Our reference is the 3-fold CV of notebook 03 (macro-F1 0.51).
