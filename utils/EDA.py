@@ -79,7 +79,7 @@ def plot_genre_distribution(df):
     plt.show()
 
     print(f"Imbalance ratio (largest / smallest class): {counts.max() / counts.min():.1f}x")
-    # accuracy of always predicting the biggest class, as in TM08
+    # accuracy of always predicting the biggest class
     print(f"Always-{counts.idxmax()} accuracy: {counts.max() / counts.sum():.3f}")
 
 
@@ -88,7 +88,7 @@ def plot_genre_distribution(df):
 def plot_train_vs_test(train, test):
     fig, axes = plt.subplots(1, 2, figsize=(12, 4))
 
-    # density instead of counts, because train is 4 times bigger than test (TM08)
+    # density instead of counts, because train is 4 times bigger than test
     sns.histplot(train["word_count"], ax=axes[0], bins=40, log_scale=True, stat="density",
                  element="step", fill=False, color=MainColor, label="train")
     sns.histplot(test["word_count"], ax=axes[0], bins=40, log_scale=True, stat="density",
@@ -337,7 +337,7 @@ def distinctive_scores(X, words, df, genre):
 # 5.10 Most distinctive words per genre
 
 def plot_distinctive_wordclouds(X, words, df, max_words=60):
-    """One word cloud per genre (like in class TM09). The size of each word is its
+    """One word cloud per genre. The size of each word is its
     distinctive score, so the big words are the most typical of the genre."""
     fig, axes = plt.subplots(2, 3, figsize=(15, 9))
     for genre, ax in zip(Genre_Order, axes.flat):
@@ -370,7 +370,7 @@ def plot_distinctive_words(X, words, df, top_n=15):
 # 5.11 Vocabulary similarity between genres
 
 def plot_genre_similarity(X, df):
-    # cosine similarity between the genres (TM11)
+    # cosine similarity between the genres
     mean_vectors = [mean_tfidf(X, (df["tag"] == g).values) for g in Genre_Order]
     sim = pd.DataFrame(cosine_similarity(mean_vectors), index=Genre_Order, columns=Genre_Order)
 
@@ -407,7 +407,7 @@ def plot_split_artists(df, min_songs=15, n_artists=12):
     plt.show()
 
 
-# 5.13 Co-occurrence of the distinctive words (like in class TM04)
+# 5.13 Co-occurrence of the distinctive words
 
 # Only for this plot we also remove interjections, section markers and pieces of contractions
 # (I’ve becomes ve). Pairs like "oh oh" or "pre chorus" say nothing about the themes.
@@ -431,8 +431,8 @@ def lyrics_to_lines(lyrics):
 
 
 def cooccurrence_matrix_window(lines, words, window_size=2):
-    """Same idea as cooccurrence_matrix_window_generator from class TM04, but only for the
-    given words (the matrix of the whole vocabulary would not fit in memory)."""
+    """Co-occurrence counts within a window of words, only for the given words
+    (the matrix of the whole vocabulary would not fit in memory)."""
     co_occurrences = defaultdict(Counter)
 
     for line in lines:
@@ -452,7 +452,7 @@ def cooccurrence_matrix_window(lines, words, window_size=2):
 
 
 def cooccurrence_network_generator(co_matrix, ax, color):
-    """Draws a co-occurrence matrix as a weighted network (cooccurrence_network_generator from class TM04)."""
+    """Draws a co-occurrence matrix as a weighted network."""
     graph = nx.Graph()
 
     for word in co_matrix.columns:
@@ -465,8 +465,8 @@ def cooccurrence_network_generator(co_matrix, ax, color):
 
     pos = nx.spring_layout(graph, k=0.5, seed=Seed)
 
-    # Edge widths and node sizes. In class they were 0.1 * weight and 2 * size, but the counts
-    # are very different between genres, so we divide by the biggest value of each genre
+    # Edge widths and node sizes. The counts are very different between genres,
+    # so we divide by the biggest value of each genre
     max_weight = co_matrix.values.max()
     edge_weights = [6 * graph[u][v]["weight"] / max_weight for u, v in graph.edges()]
     max_size = co_matrix.sum().max()
