@@ -8,7 +8,7 @@ Two tasks: **predict a song's genre** from its lyrics (Kaggle), and **analyse se
 
 | Track | Owner | Branch | Notebook | Label |
 |---|---|---|---|---|
-| EDA | Lince | `EDA` | `01_Data_Exploration_Preprocessing.ipynb` | `EDA` |
+| EDA | Lince | `EDA` | `01_Data_Exploration.ipynb` | `EDA` |
 | Shared preprocessing | Simão | `preprocessing` | `02_Preprocessing.ipynb` | `Preprocessing` |
 | Genre classification | TBD | `classification` | `03_Genre_Classification.ipynb` | `Classification` |
 | Sentiment analysis | TBD | `sentiment` | `04_Sentiment_Analysis.ipynb` | `Sentiment` |
